@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
@@ -61,7 +61,8 @@ jobs:
           APP=build/DerivedData/Build/Products/Release-iphoneos/Reloc.app
           test -f "$APP/Reloc"
           file "$APP/Reloc"
-          lipo -verify_arch arm64 "$APP/Reloc"
+          lipo "$APP/Reloc" -verify_arch arm64
+          lipo "$APP/Reloc" -archs
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
           rm -rf build/Payload build/Reloc.ipa
           mkdir -p build/Payload
@@ -71,7 +72,7 @@ jobs:
           (cd build && shasum -a 256 Reloc.ipa > Reloc.ipa.sha256)
 
       - name: Upload unsigned IPA
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Reloc-unsigned-IPA
           path: |
