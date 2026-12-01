@@ -1,0 +1,79 @@
+name: Build Reloc IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Prepare toolchain
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          command -v xcodegen >/dev/null || brew install xcodegen
+          xcodegen --version
+
+      - name: Check MFi resources
+        run: |
+          mkdir -p Reloc/Resources/MFi
+          if [ ! -s Reloc/Resources/MFi/certificate.p7b ] || [ ! -s Reloc/Resources/MFi/identity.pk8 ]; then
+            echo "::warning::MFi credentials absent. This unsigned build is for compilation testing; location functionality may not work."
+          fi
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build iOS app
+        run: |
+          set -euo pipefail
+          xcodebuild build \
+            -project Reloc.xcodeproj \
+            -scheme Reloc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO
+
+      - name: Package and verify IPA
+        run: |
+          set -euo pipefail
+          APP=build/DerivedData/Build/Products/Release-iphoneos/Reloc.app
+          test -f "$APP/Reloc"
+          file "$APP/Reloc"
+          lipo -verify_arch arm64 "$APP/Reloc"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          rm -rf build/Payload build/Reloc.ipa
+          mkdir -p build/Payload
+          ditto "$APP" build/Payload/Reloc.app
+          (cd build && zip -qry Reloc.ipa Payload)
+          unzip -t build/Reloc.ipa
+          (cd build && shasum -a 256 Reloc.ipa > Reloc.ipa.sha256)
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reloc-unsigned-IPA
+          path: |
+            build/Reloc.ipa
+            build/Reloc.ipa.sha256
+          if-no-files-found: error
+          retention-days: 14
