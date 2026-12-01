@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -24,6 +24,8 @@ jobs:
       - name: Prepare toolchain
         run: |
           set -euo pipefail
+          echo "Runner architecture: $(uname -m)"
+          sw_vers
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
           command -v xcodegen >/dev/null || brew install xcodegen
